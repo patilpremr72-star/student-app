@@ -1,0 +1,32 @@
+pipeline {
+  agent any
+  environment {
+    IMAGE = "YOUR_DOCKERHUB_USERNAME/student-app"
+  }
+  stages {
+    stage('Build') {
+      steps { sh 'docker build -t $IMAGE:$BUILD_NUMBER .' }
+    }
+    stage('Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'U', passwordVariable: 'P')]) {
+          sh 'echo "$P" | docker login -u "$U" --password-stdin'
+          sh 'docker push $IMAGE:$BUILD_NUMBER'
+        }
+      }
+    }
+    stage('Deploy') {
+      steps {
+        withCredentials([string(credentialsId: 'db-host', variable: 'DB_HOST'),
+                         string(credentialsId: 'db-password', variable: 'DB_PASSWORD')]) {
+          sh '''
+            docker rm -f student-app || true
+            docker run -d --name student-app --restart always -p 80:5000 \
+              -e DB_HOST -e DB_PASSWORD -e DB_USER=admin -e DB_NAME=studentdb \
+              $IMAGE:$BUILD_NUMBER
+          '''
+        }
+      }
+    }
+  }
+}
